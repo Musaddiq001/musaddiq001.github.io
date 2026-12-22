@@ -155,6 +155,7 @@ img{max-width:100%;height:auto;display:block}
 .nrow{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;justify-content:space-between;margin-bottom:28px}.nrow #n{margin:0}.nrow button{border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
 .tag{font-size:13px;font-weight:400;border:1px solid var(--line);border-radius:6px;padding:1px 8px;margin-left:10px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 16px}.grid.one{grid-template-columns:minmax(0,1fr)}.chk input{flex:none}
 .rows .sub{flex:1 1 100%;border:1px solid var(--line);border-radius:10px;padding:0 16px}.sub summary{padding:11px 0;cursor:pointer;font-size:15px}.sub .lab{margin-top:6px}.sub[open]{padding-bottom:12px}
+.bulk{margin:6px 0 14px}.bulk p{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;max-width:none;padding:5px 0}.bulk span{flex:1 1 200px}
 </style>
 </head>
 <body>
@@ -931,8 +932,9 @@ let D=copy(C),tab='overview',errors={},undo=null,note='',opened=new WeakSet(),su
 const KEY='portfolio-draft';
 const store={get:(s,k)=>{try{return s.getItem(k)}catch{return null}},set:(s,k,v)=>{try{v===null?s.removeItem(k):s.setItem(k,v);return true}catch{return false}}};
 const dirty=()=>JSON.stringify(D)!==JSON.stringify(C);
-let kept=true,wait=0;
-const keepNow=()=>{clearTimeout(wait);wait=0;kept=store.set(localStorage,KEY,dirty()?JSON.stringify({base:C.saved,draft:D}):null);status()};
+const stamp=c=>{let h=5381;for(const x of JSON.stringify(fix(copy(c))))h=(h*33^x.charCodeAt(0))>>>0;return h.toString(36)};
+let kept=true,wait=0,pub='';
+const keepNow=()=>{clearTimeout(wait);wait=0;kept=store.set(localStorage,KEY,dirty()?JSON.stringify({base:stamp(C),draft:D}):null);status()};
 const keep=()=>{clearTimeout(wait);wait=setTimeout(keepNow,300)};
 addEventListener('pagehide',()=>{if(wait)keepNow()});
 const at=p=>p.split('.').reduce((o,k)=>o[k],D);
@@ -973,19 +975,19 @@ function pane(){
  if(tab==='sections')return`<h2>Show, hide and order</h2><p style="margin-bottom:22px">Untick anything visitors should not see. Hidden items stay in the public website file, so delete private information instead of hiding it.</p>
   <div class="set"><h3 style="margin-bottom:6px">Parts of the page</h3><div class="grid">${PARTS.map(([k,t])=>field('off.'+k,t,'show')).join('')}</div></div>
   <h3>Sections</h3><ul class="rows">${D.sections.map((s,i)=>{const p='sections.'+i,head=FORMS[s.type][1],d=DETAILS[s.type]||[];return`<li><span>${esc(s.title)}</span>${field(p+'.show','Visible','check')}<div class="acts">${btn('up',p,'Move up',!i)}${btn('down',p,'Move down',i===D.sections.length-1)}</div>
-   ${d.length||(s.items.length&&s.type!=='blog')?`<details class="sub" data-s="${s.id}"${subs.has(s.id)?' open':''}><summary>Entries and details</summary>${d.length?`<p class="lab">Details shown</p><div class="grid">${d.map(([k,t])=>field(p+'.off.'+k,t,'show')).join('')}</div>`:''}${s.items.length&&s.type!=='blog'?`<p class="lab">Entries shown</p><div class="grid one">${s.items.map((it,j)=>field(p+'.items.'+j+'.hide',esc(it[head])||'Untitled','show')).join('')}</div>`:''}</details>`:''}</li>`}).join('')}</ul><p style="margin-top:20px"><button type="button" class="go" data-tab="new">Add section</button></p>`;
+   ${d.length||(s.items.length&&s.type!=='blog')?`<details class="sub" data-s="${s.id}"${subs.has(s.id)?' open':''}><summary>Entries and details</summary>${d.length?`<p class="lab">Details shown</p><div class="grid">${d.map(([k,t])=>field(p+'.off.'+k,t,'show')).join('')}</div>`:''}${s.items.length>1&&s.type!=='blog'?`<div class="bulk">${[['','All entries'],...(s.type==='publications'?Object.keys(GROUPS).filter(g=>s.items.some(t=>t.status===g)).map(g=>[g,GROUPS[g]]):[])].map(([g,t])=>{const l=s.items.filter(q=>!g||q.status===g),v=l.filter(q=>!q.hide).length;return`<p><span>${t}: ${v} of ${l.length} shown</span>${btn('bulk',p+'|'+g+'|show','Show all',v===l.length)}${btn('bulk',p+'|'+g+'|hide','Hide all',!v)}</p>`}).join('')}</div>`:''}${s.items.length&&s.type!=='blog'?`<p class="lab">Entries shown</p><div class="grid one">${s.items.map((it,j)=>field(p+'.items.'+j+'.hide',esc(it[head])||'Untitled','show')).join('')}</div>`:''}</details>`:''}</li>`}).join('')}</ul><p style="margin-top:20px"><button type="button" class="go" data-tab="new">Add section</button></p>`;
  const i=D.sections.findIndex(s=>s.id===tab),s=D.sections[i],p='sections.'+i;
  return`<h2>${esc(s.title)||'New section'}</h2><div class="set"><div class="two">${field(p+'.title','Section heading')}${field(p+'.menu','Name in the top menu','text','Leave empty to keep it out of the menu.')}</div><div class="checks">${field(p+'.show','Visible on the site','check')}${field(p+'.dark','Inverted background','check')}${s.id.startsWith('section-')?`<p>${btn('delsec',p,'Delete this section')}</p>`:''}</div></div>${items(p+'.items',s.type)}<datalist id="topics">${topicsOf(papers(D).items).map(o=>`<option value="${esc(o.t)}">`).join('')}</datalist>`;
 }
 function status(){
- const d=dirty(),s=$('st');if(!s)return;s.textContent=saving?'Saving':d?(kept?'Unsaved changes, kept in this browser':'Unsaved changes, too large to keep here. Save soon.'):'All changes saved';
+ const d=dirty(),s=$('st');if(!s)return;s.textContent=saving?'Saving':d?(kept?'Unsaved changes, kept in this browser':'Unsaved changes, too large to keep here. Save soon.'):pub||'All changes saved';
  $('save').disabled=!d||saving;$('drop').disabled=!d||saving;
 }
 function render(){
  if(!['overview','profile','sections','new'].includes(tab)&&!D.sections.some(s=>s.id===tab))tab='overview';
  const T=(id,t,n='')=>`<button type="button" data-tab="${id}"${tab===id?' aria-current="page"':''}>${esc(t)||'New section'}<small>${n}</small></button>`;
  $('admin').innerHTML=`<div class="abar"><b>Admin</b><span id="st" class="mid" role="status"></span><button type="button" data-a="preview" data-x="">Preview site</button><button type="button" id="drop" data-a="drop" data-x="">Discard changes</button><button type="button" id="save" class="go" data-a="save" data-x="">Save to site</button><button type="button" data-a="close" data-x="">Close</button>${gh?'<button type="button" data-a="lock" data-x="">Lock</button>':''}</div>
- <div class="awrap"><nav class="tabs" aria-label="Admin sections">${T('overview','Overview')}${T('profile','Profile and contact')}${T('sections','Show, hide and order')}${D.sections.map(s=>T(s.id,s.title,s.show?s.items.length:'hidden')).join('')}${T('new','+ Add section')}</nav><div class="pane">${note||undo||oldDraft?`<div id="say" role="status"><p>${esc(note||'An unsaved draft from an earlier version of the site was found.')}</p>${undo?'<button type="button" data-a="undo" data-x="">Undo</button>':''}${oldDraft&&!undo?'<button type="button" data-a="restore" data-x="">Use the draft</button><button type="button" data-a="forget" data-x="">Delete the draft</button>':''}</div>`:''}${pane()}</div></div>`;
+ <div class="awrap"><nav class="tabs" aria-label="Admin sections">${T('overview','Overview')}${T('profile','Profile and contact')}${T('sections','Show, hide and order')}${D.sections.map(s=>T(s.id,s.title,s.show?s.items.length:'hidden')).join('')}${T('new','+ Add section')}</nav><div class="pane">${note||undo||oldDraft?`<div id="say" role="status"><p>${esc(note||'An unsaved draft from an earlier version of the site was found.')}</p>${undo?'<button type="button" data-a="undo" data-x="">Undo</button>':''}${needToken&&gh?'<button type="button" data-a="token" data-x="">Replace token</button>':''}${oldDraft&&!undo?'<button type="button" data-a="restore" data-x="">Use the draft</button><button type="button" data-a="forget" data-x="">Delete the draft</button>':''}</div>`:''}${pane()}</div></div>`;
  status();store.set(sessionStorage,'admin',tab);
 }
 function open(on){
@@ -1027,8 +1029,8 @@ async function save(){
  keepNow();c.saved=new Date().toISOString();saving=true;note='';status();
  store.set(sessionStorage,'admin',tab);store.set(sessionStorage,'saving',c.saved);
  if(gh){
-  try{await push(c);C=c;D=copy(c);saving=false;keep();note='Saved to GitHub. The public site usually updates within a few minutes. If you still see the old version, reload the page.'}
-  catch(x){saving=false;note=GHWHY[x?.code]||'GitHub could not be reached. Your draft is kept. Check the connection and try again.'}
+  try{await push(c);C=c;D=copy(c);saving=false;keep();needToken=false;note='Saved to GitHub. The website updates in one to three minutes. This message changes when it is live.';render();return watchLive(c.saved)}
+  catch(x){saving=false;needToken=['no_write','bad_token'].includes(x?.code);note='Not saved. '+explain(x)+' Your draft is kept in this browser.'}
   return render();
  }
  try{if(!artifact)throw{code:'not_granted'};await artifact.publish(page(c))}
@@ -1037,15 +1039,26 @@ async function save(){
 
 /* ---------- GitHub Pages: a password unlocks a GitHub token that is stored encrypted in this browser ---------- */
 let gh=null;const VAULT='portfolio-github';
-const GHWHY={bad_token:'GitHub did not accept the token. It may have expired. Create a new one and set up the panel again.',no_write:'The token cannot change this repository. It needs the permission Contents: Read and write.',no_repo:'The repository, or index.html in it, was not found. Check the name and that the token includes this repository.',wrong_file:'The index.html in this repository is not this website. Upload the website file first.',conflict:'The site was changed somewhere else first. Your draft is kept. Lock the panel and unlock it again to load the newest version.'};
+const GHWHY={busy:'GitHub is limiting requests for now. Wait a few minutes, then try again.',bad_token:'GitHub did not accept the token. It may have expired. Create a new one and set up the panel again.',no_write:'This GitHub token can read the repository but cannot change it, so nothing can be saved. On GitHub, edit the token or create a new one: under Repository access select this website\u2019s repository, and under Permissions set Contents to Read and write.',no_repo:'The repository, or index.html in it, was not found. Check the name and that the token includes this repository.',wrong_file:'The index.html in this repository is not this website. Upload the website file first.',conflict:'The site was changed somewhere else first. Lock the panel and unlock it again to load the newest version.'};
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)},un64=t=>Uint8Array.from(atob(t.replace(/\s/g,'')),x=>x.charCodeAt(0));
 const keyFor=async(pw,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 async function seal(pw,o){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));return JSON.stringify({salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFor(pw,salt),new TextEncoder().encode(JSON.stringify(o)))))})}
 async function unseal(pw,t){const v=JSON.parse(t);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(v.iv)},await keyFor(pw,un64(v.salt)),un64(v.data))))}
 async function api(who,opt={},path='/contents/index.html'){
  const x=await fetch(`https://api.github.com/repos/${who.repo}${path}`,{...opt,cache:'no-store',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+who.token}});
- if(!x.ok)throw{code:{401:'bad_token',403:'no_write',404:'no_repo',409:'conflict',422:'conflict'}[x.status]};
+ if(!x.ok){let said='';try{said=(await x.json()).message||''}catch{};throw{code:x.status===403&&/rate limit/i.test(said)?'busy':{401:'bad_token',403:'no_write',404:opt.method?'no_write':'no_repo',409:'conflict',422:'conflict'}[x.status],said:`${x.status} ${said}`.trim()}}
  return x.json();
+}
+const explain=x=>(GHWHY[x?.code]||'GitHub could not be reached. Check the internet connection and any ad blocker, then try again.')+(x?.said?` (GitHub answered: ${x.said})`:'');
+// A public repository can be read with any token, so writing is tested too. This stores a tiny loose object and changes no file
+const canWrite=who=>api(who,{method:'POST',body:JSON.stringify({content:'write test',encoding:'utf-8'})},'/git/blobs');
+let needToken=false,poll=0;
+// After a save, wait until the public page carries the new version
+function watchLive(when){
+ clearInterval(poll);let n=0;const tell=t=>{pub=t;status();const p=$('say')?.querySelector('p');if(p&&p.textContent.startsWith('Saved to GitHub'))p.textContent=t};
+ pub='Saved. The website is updating';status();
+ poll=setInterval(async()=>{n++;try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();if(t.includes(`"saved": "${when}"`)){clearInterval(poll);tell('Saved to GitHub and live. Visitors now see your changes.');return}}catch{}
+  if(n>40){clearInterval(poll);tell('Saved to GitHub, but the website has not updated yet. Look at the Actions tab of the repository.')}},8000);
 }
 async function pull(who){
  const f=await api(who);if(!f.content)f.content=(await api(who,{},'/git/blobs/'+f.sha)).content; // files over 1 MB
@@ -1054,7 +1067,7 @@ async function pull(who){
 }
 const sent=new Map();
 async function push(c){
- const now=await pull(gh);if(now.c.saved!==C.saved)throw{code:'conflict'};
+ const now=await pull(gh);if(stamp(now.c)!==stamp(C))throw{code:'conflict'};
  for(const p of blogOf(c)?.items||[])for(const im of imgs(p))if(im.src.startsWith('data:')){
   let path=sent.get(im.src);
   if(!path){path=`images/${p.slug}-${Date.now()}.jpg`;await api(gh,{method:'PUT',body:JSON.stringify({message:'Add blog image',content:im.src.split(',')[1]})},'/contents/'+path);sent.set(im.src,path);fresh[path]=im.src}
@@ -1065,7 +1078,7 @@ function gate(msg=''){
  const has=!!store.get(localStorage,VAULT),host=location.hostname,own=host.endsWith('.github.io')?host.split('.')[0]:'',first=location.pathname.split('/')[1]||'',repo=own?own+'/'+(first&&!first.includes('.')?first:host):'';
  const f=(id,t,type,auto,val='',help='')=>`<div class="fld"><label for="${id}">${t}</label><input id="${id}" type="${type}" autocomplete="${auto}" value="${esc(val)}" required>${help?`<small>${help}</small>`:''}</div>`;
  $('site').hidden=true;$('edit').hidden=true;$('admin').hidden=false;
- $('admin').innerHTML=`<form id="gate" class="gate"><h2>${has?'Admin sign-in':'Set up the admin panel'}</h2>${has?f('g-pw','Password','password','current-password'):`<p>Do this once in each browser you want to edit from.</p><ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new">GitHub, new fine-grained token</a>.</li><li>Under Repository access, choose only this website\u2019s repository.</li><li>Under Permissions, set Contents to Read and write.</li><li>Create the token and paste it below.</li></ol>${f('g-repo','Repository','text','off',repo,'Written as username/repository')}${f('g-token','GitHub token','password','off')}${f('g-pw','New admin password','password','new-password','','At least 12 characters. It cannot be recovered, only set up again.')}${f('g-pw2','Repeat the password','password','new-password')}`}<p id="g-say" role="alert">${esc(msg)}</p><div class="acts"><button type="submit" class="go">${has?'Unlock':'Check and save'}</button><button type="button" id="g-out">Back to the website</button>${has?'<button type="button" id="g-reset">Forgot password</button>':''}</div></form>`;
+ $('admin').innerHTML=`<form id="gate" class="gate"><h2>${has?'Admin sign-in':'Set up the admin panel'}</h2>${has?f('g-pw','Password','password','current-password'):`<p>Do this once in each browser you want to edit from.</p><ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new">GitHub, new fine-grained token</a>.</li><li>Under Repository access, choose only this website\u2019s repository.</li><li>Under Permissions, set Contents to Read and write.</li><li>Create the token and paste it below.</li></ol>${f('g-repo','Repository','text','off',repo,'Written as username/repository')}${f('g-token','GitHub token','password','off')}${f('g-pw','New admin password','password','new-password','','At least 12 characters. It cannot be recovered, only set up again.')}${f('g-pw2','Repeat the password','password','new-password')}`}<p id="g-say" role="alert">${esc(msg)}</p><div class="acts"><button type="submit" class="go">${has?'Unlock':'Check and save'}</button><button type="button" id="g-out">Back to the website</button>${has?'<button type="button" id="g-reset">Forgot password or replace token</button>':''}</div></form>`;
  scrollTo(0,0);$('gate').querySelector('input').focus();
  const say=t=>{$('g-say').textContent=t};
  $('g-out').addEventListener('click',()=>{history.replaceState(null,'',location.pathname);$('admin').hidden=true;$('admin').innerHTML='';$('site').hidden=false});
@@ -1082,13 +1095,15 @@ function gate(msg=''){
   go.disabled=true;say('Checking');
   try{
    if(has){try{who=await unseal(pw,store.get(localStorage,VAULT))}catch{go.disabled=false;$('g-pw').select();return say('Wrong password.')}}
-   const now=await pull(who);
+   const now=await pull(who);let weak=null;try{await canWrite(who)}catch(x){weak=x}
+   if(weak&&!has)throw weak;
+   needToken=!!weak;note=weak?explain(weak):'';
    if(!has)store.set(localStorage,VAULT,await seal(pw,who));
    gh=who;C=fix(now.c);D=copy(C);loadDraft();open(true);
-  }catch(x){go.disabled=false;say(GHWHY[x?.code]||'GitHub could not be reached. Check the connection and try again.')}
+  }catch(x){go.disabled=false;say(explain(x))}
  });
 }
-function loadDraft(){oldDraft=null;try{const s=JSON.parse(store.get(localStorage,KEY)||'null');if(s?.draft?.sections){fix(s.draft);if(s.base===C.saved)D=s.draft;else oldDraft=s.draft}}catch{}}
+function loadDraft(){oldDraft=null;try{const s=JSON.parse(store.get(localStorage,KEY)||'null');if(s?.draft?.sections){const d=fix({...copy(C),...s.draft});if(s.base===stamp(C))D=d;else if(stamp(d)!==stamp(C))oldDraft=d}}catch{}}
 let sure=0;
 $('admin').addEventListener('input',e=>{
  const t=e.target,p=t.dataset.p;if(!p)return;const k=t.dataset.k;
@@ -1133,6 +1148,7 @@ $('admin').addEventListener('click',async e=>{
  if(a==='save')return save();
  if(a==='preview')return preview();
  if(a==='seepost')return preview(x);
+ if(a==='token'){keepNow();store.set(localStorage,VAULT,null);gh=null;needToken=false;return gate('Create a token with the permission below, then paste it here. Your draft is kept.')}
  if(a==='lock'){gh=null;location.replace(location.pathname);return}
  if(a==='close'){open(false);$('edit').focus();return}
  if(a==='file'){try{await downloads.save({filename:'index.html',data:page(C)});note='The website file was sent to your downloads. It holds the last saved version.'}catch(x){if(x?.code==='declined')return;note='The file could not be downloaded in this view.'}return render()}
@@ -1145,6 +1161,7 @@ $('admin').addEventListener('click',async e=>{
   if(a==='up'||a==='down'){const[l,i,p]=split(),j=a==='up'?i-1:i+1;[l[i],l[j]]=[l[j],l[i]];focus=`[data-a="${a}"][data-x="${p}.${j}"]`}
   if(a==='del'){const[l,i]=split();l.splice(i,1);undo=before;note='Entry deleted.'}
   if(a==='delsec'){const[l,i]=split();l.splice(i,1);undo=before;note='Section deleted.';tab='sections'}
+  if(a==='bulk'){const[p,g,how]=x.split('|');for(const t of at(p).items)if(!g||t.status===g)if(how==='hide')t.hide=true;else delete t.hide;undo=before;focus=`[data-a="bulk"][data-x="${p}|${g}|${how==='hide'?'show':'hide'}"]`;note=how==='hide'?'Hidden. Click Save to site to update the website.':'Shown. Click Save to site to update the website.'}
   if(a==='noimg'){if(x.endsWith('.cover'))put(x,null);else{const[l,i]=split(),n=l[i].n,p=x.replace(/\.images\.\d+$/,'.text');l.splice(i,1);put(p,at(p).split('\n').filter(t=>t.trim().toLowerCase()!==`[image ${n}]`).join('\n'))}undo=before;note='Image removed.'}
   if(a==='add'){const l=at(x),top=['publications','blog'].includes(b.dataset.t);top?l.unshift(blank(b.dataset.t)):l.push(blank(b.dataset.t));focus=`[data-i="${x}.${top?0:l.length-1}"] [data-p]`}
   if(a==='quick'){const i=D.sections.findIndex(s=>s.type===x);D.sections[i].items.unshift(blank(x));tab=D.sections[i].id;focus=`[data-i="sections.${i}.items.0"] [data-p]`}
@@ -1152,7 +1169,7 @@ $('admin').addEventListener('click',async e=>{
  }
  keep();render();
  let f=focus&&$('admin').querySelector(focus);if(f?.disabled)f=f.parentElement.querySelector('button:not(:disabled)');
- if(f){f.focus();f.scrollIntoView({block:'center'})}else if(note)scrollTo(0,0);
+ if(f){f.focus();f.scrollIntoView({block:'center'})}else if(note&&a!=='bulk')scrollTo(0,0);
 });
 $('edit').addEventListener('click',()=>open(true));
 (async()=>{
